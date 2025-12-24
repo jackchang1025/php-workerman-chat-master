@@ -1,0 +1,62 @@
+services:
+  mysql:
+    image: mysql:5.7
+    container_name: kefu-mysql
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    command:
+      - --character-set-server=${MYSQL_CHARSET_SERVER}
+      - --collation-server=${MYSQL_COLLATION_SERVER}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/database/kefu_2025-11-24_08-21-05_mysql.sql:/docker-entrypoint-initdb.d/01-kefu.sql:ro
+
+  php:
+    platform: ${PLATFORM}
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: kefu-php
+    restart: unless-stopped
+    env_file:
+      - ./.env
+    volumes:
+      - ./:/var/www
+    depends_on:
+      - mysql
+
+  nginx:
+    image: nginx:1.25-alpine
+    container_name: kefu-nginx
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT}:80"
+    volumes:
+      - ./:/var/www:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - php
+
+  workerman:
+    platform: ${PLATFORM}
+    build:
+      context: .
+      dockerfile: docker/workerman/Dockerfile
+    container_name: kefu-workerman
+    restart: unless-stopped
+    command: ["php", "/var/www/websocket/start.php", "start"]
+    env_file:
+      - ./.env
+    volumes:
+      - ./:/var/www
+    ports:
+      - "${WS_PORT}:${WS_PORT}"
+      - "${API_PORT}:${API_PORT}"
+    depends_on:
+      - mysql
+
+volumes:
+  mysql_data:
+
+
